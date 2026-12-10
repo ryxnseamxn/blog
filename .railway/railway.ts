@@ -3,6 +3,8 @@ import { defineRailway, github, postgres, preserve, project, service } from 'rai
 // The GitHub repo Railway deploys from. Pushes to its default branch redeploy whichever
 // service's folder changed.
 const REPO = 'ryxnseamxn/blog';
+// Private repo of client consult pages, kept out of this public one.
+const CONSULTS_REPO = 'ryxnseamxn/consults';
 
 export default defineRailway(() => {
   // Managed Postgres; Railway attaches and backs its volume, so none is declared here.
@@ -37,5 +39,14 @@ export default defineRailway(() => {
     },
   });
 
-  return project('friendsgiving', { resources: [db, api, web] });
+  // Unlisted consult pages, served by Caddy straight from the private repo.
+  const consults = service('consults', {
+    source: github(CONSULTS_REPO, { branch: 'main' }),
+    build: { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile' },
+    healthcheck: '/health',
+    deploy: { restartPolicyType: 'ON_FAILURE', restartPolicyMaxRetries: 10 },
+    env: { PORT: '8080' },
+  });
+
+  return project('friendsgiving', { resources: [db, api, web, consults] });
 });

@@ -6,7 +6,7 @@ One repo for the site and everything behind it, all deployed to Railway.
 |---|---|---|
 | `app/` | Expo app (web + native). The web export is served by Caddy. | `web` |
 | `api/` | Friendsgiving .NET API | `api` |
-| `.railway/` | Railway IaC: Postgres, `api`, and `web` | |
+| `.railway/` | Railway IaC: Postgres, `api`, `web`, and `consults` (built from a separate private repo) | |
 
 ## Local development
 
