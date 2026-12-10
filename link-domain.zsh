@@ -26,15 +26,15 @@ log_in_to_cloudflare() {
 ensure_zone() {
   step "2/5 · Your domain on Cloudflare"
   ZONE=${(j:.:)${(s:.:)DOMAIN}[-2,-1]}
-  local zone_id=$(cf zones list --name $ZONE 2>/dev/null | json_field 'data[0]?.id')
+  local zone_id=$(cf -q zones list --name $ZONE 2>/dev/null | json_field 'data[0]?.id')
   if [[ -n $zone_id ]]; then
     ok "$ZONE is already on Cloudflare."
     return 0
   fi
 
   confirm "$ZONE isn't on your Cloudflare account yet. Add it?" || fail "Add it in the Cloudflare dashboard, then re-run me."
-  local account_id=${CLOUDFLARE_ACCOUNT_ID:-$(cf accounts list | json_field 'data[0]?.id')}
-  local zone=$(cf zones create --body "{\"name\":\"$ZONE\",\"type\":\"full\",\"account\":{\"id\":\"$account_id\"}}")
+  local account_id=${CLOUDFLARE_ACCOUNT_ID:-$(cf -q accounts list | json_field 'data[0]?.id')}
+  local zone=$(cf -q zones create --body "{\"name\":\"$ZONE\",\"type\":\"full\",\"account\":{\"id\":\"$account_id\"}}")
   ok "Added $ZONE."
   warn "Now go to wherever you bought $ZONE and set its nameservers to:"
   print -r -- $zone | json_field 'data.name_servers.join("\n")' | sed 's/^/    /'
@@ -44,7 +44,7 @@ ensure_zone() {
 
 # upsert_record TYPE NAME CONTENT — creates the DNS-only record unless it already exists with that content.
 upsert_record() {
-  local existing=$(cf dns records list --zone $ZONE --type $1 --name $2 | json_field 'data.map(r => r.content).join(" ")')
+  local existing=$(cf -q dns records list --zone $ZONE --type $1 --name $2 | json_field 'data.map(r => r.content).join(" ")')
   if [[ " $existing " == *" $3 "* || " $existing " == *" \"$3\" "* ]]; then
     ok "$1 $2 already set."
     return 0
@@ -52,7 +52,7 @@ upsert_record() {
   [[ -z $existing ]] || warn "$1 $2 already points at $existing; adding $3 alongside it. Delete the old one in Cloudflare if it's stale."
   local content=$3
   [[ $1 == TXT && $content != \"* ]] && content="\"$content\""
-  cf dns records create --zone $ZONE --body "$(node -p 'JSON.stringify({type:process.argv[1],name:process.argv[2],content:process.argv[3],proxied:false,ttl:1})' $1 $2 $content)" >/dev/null
+  cf -q dns records create --zone $ZONE --body "$(node -p 'JSON.stringify({type:process.argv[1],name:process.argv[2],content:process.argv[3],proxied:false,ttl:1})' $1 $2 $content)" >/dev/null
   ok "Added $1 $2 → $3"
 }
 
@@ -96,8 +96,12 @@ link_web() {
 # EXPO_PUBLIC_APP_URL is baked in at build time, so it lives in the IaC config and needs a fresh build.
 use_domain_for_invites() {
   step "4/5 · Invite links"
-  confirm "Make invite links use https://$DOMAIN? (Rebuilds the web app)" || return 0
   cd $REPO_DIR
+  if grep -q "EXPO_PUBLIC_APP_URL: 'https://$DOMAIN'" .railway/railway.ts; then
+    ok "Invite links already use https://$DOMAIN."
+    return 0
+  fi
+  confirm "Make invite links use https://$DOMAIN? (Rebuilds the web app)" || return 0
   sed -i '' "s|EXPO_PUBLIC_APP_URL: '.*'|EXPO_PUBLIC_APP_URL: 'https://$DOMAIN'|" .railway/railway.ts
   git commit -qm "Use $DOMAIN for invite links" .railway/railway.ts
   git push -q
@@ -110,8 +114,9 @@ link_api() {
   step "5/5 · API domain (optional)"
   info "The app already reaches the API at its Railway URL, so this is just cosmetic."
   confirm "Give the API its own domain too?" || return 0
-  local api_domain
-  ask api_domain "API domain" api.$ZONE
+  local api_domain=api.$ZONE
+  confirm "Use $api_domain?" || ask api_domain "API domain"
+  [[ $api_domain == *.* ]] || fail "\"$api_domain\" isn't a domain."
   wire_domain api $api_domain
   info "Once it's active, set EXPO_PUBLIC_API_BASE_URL in .railway/railway.ts to https://$api_domain,"
   info "then apply and rebuild the web app the same way step 4 does."
