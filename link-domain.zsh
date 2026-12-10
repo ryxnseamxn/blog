@@ -56,28 +56,42 @@ upsert_record() {
   ok "Added $1 $2 → $3"
 }
 
-# Dashboards show records as TYPE NAME VALUE rows; this lets you paste them one by one.
-paste_records() {
-  info "Paste each record as: TYPE NAME VALUE (e.g. TXT _cf-custom-hostname.$DOMAIN abc123). Empty line when done."
-  local line type name value
-  while true; do
-    read -r "line?$(print -P '%F{cyan}record>%f ')"
-    [[ -z $line ]] && return 0
-    read -r type name value <<< $line
-    [[ -n $value ]] || { warn "Need three parts: TYPE NAME VALUE"; continue; }
-    upsert_record ${(U)type} ${name%.} ${value%.}
-  done
+# railway_domain_id SERVICE DOMAIN — prints the id of DOMAIN on SERVICE, or nothing.
+railway_domain_id() {
+  railway domain list --service $1 --json | json_field "data.domains.find(d => d.domain === '$2')?.id"
+}
+
+# wire_domain SERVICE DOMAIN — adds DOMAIN to the Railway service (unless it's there already)
+# and creates the DNS records Railway asks for in Cloudflare.
+wire_domain() {
+  cd $REPO_DIR
+  local id=$(railway_domain_id $1 $2)
+  if [[ -n $id ]]; then
+    ok "$2 is already on the $1 service."
+  else
+    railway domain $2 --service $1 --port 8080 >/dev/null
+    id=$(railway_domain_id $1 $2)
+    [[ -n $id ]] || fail "Railway didn't create $2. Try: railway domain $2 --service $1 --port 8080"
+    ok "Added $2 to the $1 service."
+  fi
+
+  # Railway names record types like DNS_RECORD_TYPE_CNAME; Cloudflare wants CNAME.
+  local records=$(railway domain status $id --service $1 --json | json_field '[
+    ...data.domain.dnsRecords.map(r => [r.recordType.replace("DNS_RECORD_TYPE_", ""), r.fqdn, r.requiredValue]),
+    ...(data.domain.verification?.verified ? [] : [["TXT", data.domain.verification.dnsHost + ".'$ZONE'", data.domain.verification.token]]),
+  ].map(r => r.join(" ")).join("\n")')
+  local type name value
+  while read -r type name value; do
+    [[ -n $value ]] && upsert_record $type $name $value
+  done <<< $records
+  info "Railway verifies the records and issues a certificate, usually within a few minutes."
 }
 
 link_web() {
   step "3/5 · Connecting $DOMAIN to the web app"
-  cd $REPO_DIR
-  railway domain $DOMAIN --service web --port 8080
-  info "Railway just listed the records it needs."
-  paste_records
-  info "Railway verifies the records and issues a certificate, usually within a few minutes."
-  confirm "Does the domain show as active in the web service's Networking tab?" || warn "Check the records in Cloudflare; re-running me is safe."
+  wire_domain web $DOMAIN
 }
+
 
 # EXPO_PUBLIC_APP_URL is baked in at build time, so it lives in the IaC config and needs a fresh build.
 use_domain_for_invites() {
@@ -98,12 +112,9 @@ link_api() {
   confirm "Give the API its own domain too?" || return 0
   local api_domain
   ask api_domain "API domain" api.$ZONE
-  cd $REPO_DIR
-  railway domain $api_domain --service api --port 8080
-  info "Railway just listed the records it needs."
-  paste_records
-  info "Once Railway shows the domain as active, set EXPO_PUBLIC_API_BASE_URL in .railway/railway.ts"
-  info "to https://$api_domain, then apply and rebuild the web app the same way step 4 does."
+  wire_domain api $api_domain
+  info "Once it's active, set EXPO_PUBLIC_API_BASE_URL in .railway/railway.ts to https://$api_domain,"
+  info "then apply and rebuild the web app the same way step 4 does."
 }
 
 log_in_to_cloudflare
