@@ -1,0 +1,10 @@
+bin/
+obj/
+*.user
+*.suo
+.vs/
+appsettings.Local.json
+*.env
+
+# Railway IaC tooling
+.railway/node_modules/
