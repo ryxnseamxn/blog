@@ -6,6 +6,9 @@ ok()   { print -P "%F{green}✔%f $1" }
 warn() { print -P "%F{yellow}!%f $1" }
 fail() { print -P "%F{red}✘ $1%f"; exit 1 }
 
+# Without a terminal every prompt reads an empty answer, which confirm takes as yes.
+[[ -t 0 ]] || { print -P "%F{red}✘ Run me in a terminal; I ask questions along the way.%f"; exit 1 }
+
 # confirm "Question?" — Enter means yes.
 confirm() {
   local reply
