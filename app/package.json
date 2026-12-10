@@ -41,8 +41,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "node scripts/check-feature-flags.mjs && expo lint",
-    "check:flags": "node scripts/check-feature-flags.mjs",
-    "deploy:web": "eas env:pull --environment production --non-interactive --path .env.production.local && expo export --platform web && eas deploy --prod"
+    "check:flags": "node scripts/check-feature-flags.mjs"
   },
   "private": true
 }

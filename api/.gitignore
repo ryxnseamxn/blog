@@ -6,5 +6,3 @@ obj/
 appsettings.Local.json
 *.env
 
-# Railway IaC tooling
-.railway/node_modules/

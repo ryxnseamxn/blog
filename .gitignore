@@ -1,2 +1,3 @@
 .DS_Store
 .env
+.railway/node_modules/

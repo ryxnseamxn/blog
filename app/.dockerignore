@@ -6,3 +6,4 @@ ios
 android
 .git
 .env
+.env*.local
