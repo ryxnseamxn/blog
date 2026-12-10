@@ -33,7 +33,7 @@ export default defineRailway(() => {
       PORT: '8080',
       // EXPO_PUBLIC_* are baked into the bundle at build time; the Dockerfile takes them as build args.
       EXPO_PUBLIC_API_BASE_URL: 'https://${{api.RAILWAY_PUBLIC_DOMAIN}}',
-      EXPO_PUBLIC_APP_URL: 'https://${{RAILWAY_PUBLIC_DOMAIN}}',
+      EXPO_PUBLIC_APP_URL: 'https://ryxnseamxn.com',
     },
   });
 
